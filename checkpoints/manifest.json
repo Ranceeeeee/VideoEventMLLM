@@ -1,0 +1,215 @@
+{
+  "files": {
+    "ablations/no_gate/3B/lora/adapter_config.json": {
+      "bytes": 962,
+      "sha256": "a1ff03a2ed5e500f3d6ee8f86829efdb4b33cf0aef31ab6ae79bcccc4e76ecd8"
+    },
+    "ablations/no_gate/3B/lora/adapter_model.safetensors": {
+      "bytes": 1188992112,
+      "language_tensors": 504,
+      "sha256": "aae3b586243cdad5526f2316376dc89df8e8f6f2929672c172557236693b4118",
+      "visual_tensors_with_zero_update": 192
+    },
+    "ablations/no_gate/7B/lora/adapter_config.json": {
+      "bytes": 962,
+      "sha256": "1b39a305071a7a6fe5aeb497847d749cec410a84489e52d628585fa5a7a97e19"
+    },
+    "ablations/no_gate/7B/lora/adapter_model.safetensors": {
+      "bytes": 1522946904,
+      "language_tensors": 392,
+      "sha256": "3892606d7b4c317740ea6e5446cb6096c2212727def19d82fc93b58cc9a0d78e",
+      "visual_tensors_with_zero_update": 192
+    },
+    "ablations/no_temporal/3B/lora/adapter_config.json": {
+      "bytes": 962,
+      "sha256": "01f8fde3f20e4ec20494d77209237322053125b0306c02d1446d4ef636551dc3"
+    },
+    "ablations/no_temporal/3B/lora/adapter_model.safetensors": {
+      "bytes": 1188992112,
+      "language_tensors": 504,
+      "sha256": "853641aca95d9d59cf71a2fe526fc4cd69c2e591617b0eeff30519060604ff17",
+      "visual_tensors_with_zero_update": 192
+    },
+    "ablations/no_temporal/7B/lora/adapter_config.json": {
+      "bytes": 962,
+      "sha256": "684b75f54ff0d9b31db6fed0614e5a50dcbcb932782f3cc57f0f3665a7d6f94e"
+    },
+    "ablations/no_temporal/7B/lora/adapter_model.safetensors": {
+      "bytes": 1522946904,
+      "language_tensors": 392,
+      "sha256": "fc291d2bea7f6e82704cb1b85f9ae1cccb93adf5be1a520eb3c41b2a2d4359b5",
+      "visual_tensors_with_zero_update": 192
+    },
+    "paper/3B/kl_medium.pt": {
+      "bytes": 73436429,
+      "sha256": "c3ec3aa29c1fb491f82efb05c1da04c64841fb9adb809dbc32005af5653f8d40"
+    },
+    "paper/3B/kl_strong.pt": {
+      "bytes": 73436429,
+      "sha256": "d84c37021be62adebee3d4167eb8702801992dc88aec32d6316af7b84af51a1e"
+    },
+    "paper/3B/lora/adapter_config.json": {
+      "bytes": 961,
+      "sha256": "0bc0bea2e8ada0331e9a79ed1cbdf19ebb9b3e870987d8956f11bb67f36c5ebd"
+    },
+    "paper/3B/lora/adapter_model.safetensors": {
+      "bytes": 1188992112,
+      "language_tensors": 504,
+      "sha256": "81d085bf59bd0befb5556ea6892cc4528460bcd0f47dee4b22c4efaa1636d7f0",
+      "visual_tensors_with_zero_update": 192
+    },
+    "paper/3B/stage1.pt": {
+      "bytes": 73436429,
+      "sha256": "efe6829198603a04c2f7a3fa970d7f6c63df4be3656eb87726c58ae1704343eb"
+    },
+    "paper/7B/kl_strong.pt": {
+      "bytes": 216591629,
+      "sha256": "6dc350925e5d35df0ac4d696291b1f91c931c53ea874e8f4c499ce18d05c5957"
+    },
+    "paper/7B/lora/adapter_config.json": {
+      "bytes": 961,
+      "sha256": "b28f9ae5eb22f2bf308e9a331515504641d322733aa25ac471d956bb5a99a3d1"
+    },
+    "paper/7B/lora/adapter_model.safetensors": {
+      "bytes": 1522946904,
+      "language_tensors": 392,
+      "sha256": "7947eb66e09d96c3dfb95f65291e12d0caf5c4798435e8e9a8878ac5711c3057",
+      "visual_tensors_with_zero_update": 192
+    },
+    "paper/7B/stage1.pt": {
+      "bytes": 216591629,
+      "sha256": "e817d91edf9776d0e534979d617be29fee9158c9f48c185a39cf34102fcd215d"
+    },
+    "paper/shared/exposure_gate.pt": {
+      "bytes": 58865,
+      "sha256": "a321554b678a4801bf007db9bc94d17de6c989193a684176e0257d4421e91c5c"
+    },
+    "rgb_lora/3B/lora/adapter_config.json": {
+      "bytes": 961,
+      "sha256": "ee183936e4cb4af19df852292f2787a1f52f0695e91fcd6406f042ab0573a1e3"
+    },
+    "rgb_lora/3B/lora/adapter_model.safetensors": {
+      "bytes": 1188992112,
+      "language_tensors": 504,
+      "sha256": "cc60e35053886a8605224cf44c18c28b70214038a934dad9bc79b545d9fcb000",
+      "visual_tensors_with_zero_update": 192
+    },
+    "rgb_lora/7B/lora/adapter_config.json": {
+      "bytes": 961,
+      "sha256": "cf6555d1a78503d6e2f4b0a5923de3d7b3fe0090b1eef672700f68387dc7d048"
+    },
+    "rgb_lora/7B/lora/adapter_model.safetensors": {
+      "bytes": 1522946904,
+      "language_tensors": 392,
+      "sha256": "4f14a52c7f1ed7e7c2d1feaceebfeb55b76ef813446bcd9cffcd966a62f585c3",
+      "visual_tensors_with_zero_update": 192
+    },
+    "seed43/3B/kl_medium.pt": {
+      "bytes": 73436429,
+      "sha256": "8df3fc92fdd30862be2274937d0297c95541112c0ba9a1c964c44077928d50b3"
+    },
+    "seed43/3B/kl_strong.pt": {
+      "bytes": 73436429,
+      "sha256": "34f31901e2c22df63f384aa1176ccdad42c155b97818e862496ea3467de377e7"
+    },
+    "seed43/3B/lora/adapter_config.json": {
+      "bytes": 961,
+      "sha256": "ca6ad2a5bda99815e9481571353814352663a87859ca7239939f57084919b31a"
+    },
+    "seed43/3B/lora/adapter_model.safetensors": {
+      "bytes": 1188992112,
+      "language_tensors": 504,
+      "sha256": "8636b2c11b37c4637fe3376d9553d136fd9c263e8ec4e7f543e7c2295da89d13",
+      "visual_tensors_with_zero_update": 192
+    },
+    "seed43/3B/stage1.pt": {
+      "bytes": 73436429,
+      "sha256": "b3f966c743bf6301a67d7311e4513d35864ca7441e331d86c073222a8af86877"
+    },
+    "seed43/7B/kl_strong.pt": {
+      "bytes": 216591629,
+      "sha256": "4305a71b798f68e36817f488f9d4c0c4b36dd2fa88a485a3dd00f206c7b300fd"
+    },
+    "seed43/7B/lora/adapter_config.json": {
+      "bytes": 961,
+      "sha256": "bdfcd2309b3302ccda7fbafc5fc1eebdef6f10aa7cf5d4687a79f4c3a84596da"
+    },
+    "seed43/7B/lora/adapter_model.safetensors": {
+      "bytes": 1522946904,
+      "language_tensors": 392,
+      "sha256": "b1f8eaa823194d3ec95f6c6f731f007968b642f9b66a7512a4aab9258ed39e4b",
+      "visual_tensors_with_zero_update": 192
+    },
+    "seed43/7B/stage1.pt": {
+      "bytes": 216591629,
+      "sha256": "7b8ef63454c42ace32da4c93d67cb91e44d63ad1f5e6ae2ac4f2e301f0bedeba"
+    },
+    "seed43/shared/exposure_gate.pt": {
+      "bytes": 58865,
+      "sha256": "ffc72c10f59002436ea8eecd26fa782ddc92b180653a37e1ebcc3e3288dde02e"
+    }
+  },
+  "variants": {
+    "ablations/no_gate/3B": {
+      "gate": null,
+      "lora": "ablations/no_gate/3B/lora",
+      "merger": "paper/3B/kl_strong.pt"
+    },
+    "ablations/no_gate/7B": {
+      "gate": null,
+      "lora": "ablations/no_gate/7B/lora",
+      "merger": "paper/7B/kl_strong.pt"
+    },
+    "ablations/no_lora/3B": {
+      "gate": "paper/shared/exposure_gate.pt",
+      "lora": null,
+      "merger": "paper/3B/kl_strong.pt"
+    },
+    "ablations/no_lora/7B": {
+      "gate": "paper/shared/exposure_gate.pt",
+      "lora": null,
+      "merger": "paper/7B/kl_strong.pt"
+    },
+    "ablations/no_temporal/3B": {
+      "gate": "paper/shared/exposure_gate.pt",
+      "lora": "ablations/no_temporal/3B/lora",
+      "merger": "paper/3B/stage1.pt"
+    },
+    "ablations/no_temporal/7B": {
+      "gate": "paper/shared/exposure_gate.pt",
+      "lora": "ablations/no_temporal/7B/lora",
+      "merger": "paper/7B/stage1.pt"
+    },
+    "paper/3B": {
+      "gate": "paper/shared/exposure_gate.pt",
+      "lora": "paper/3B/lora",
+      "merger": "paper/3B/kl_strong.pt"
+    },
+    "paper/7B": {
+      "gate": "paper/shared/exposure_gate.pt",
+      "lora": "paper/7B/lora",
+      "merger": "paper/7B/kl_strong.pt"
+    },
+    "rgb_lora/3B": {
+      "gate": null,
+      "lora": "rgb_lora/3B/lora",
+      "merger": null
+    },
+    "rgb_lora/7B": {
+      "gate": null,
+      "lora": "rgb_lora/7B/lora",
+      "merger": null
+    },
+    "seed43/3B": {
+      "gate": "seed43/shared/exposure_gate.pt",
+      "lora": "seed43/3B/lora",
+      "merger": "seed43/3B/kl_strong.pt"
+    },
+    "seed43/7B": {
+      "gate": "seed43/shared/exposure_gate.pt",
+      "lora": "seed43/7B/lora",
+      "merger": "seed43/7B/kl_strong.pt"
+    }
+  },
+  "version": 1
+}

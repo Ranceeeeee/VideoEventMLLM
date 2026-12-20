@@ -1,0 +1,17 @@
+{
+  "star/media_manifest.json": "94fa4b8b67b0384b2fa5cdd37188353d8b42e46fde448e7d0e7d567e009df978",
+  "mvbench/media_manifest.json": "c3e7f893f19425c49168dfe10d2f517876c2da339fcc198c255ad915a06524ba",
+  "dsec/questions_original.json": "4b8b1843c706ececfab6074b5636d22688fdcf375dd3dd551cc024869c35316f",
+  "dsec/media_manifest.json": "b502abc559b0f4adaa82fd36ccc4eb3a6063cde3ad4f5f85322940e2c06c4b14",
+  "dsec/gamma.json": "78860d0e48a38041e033c21a77f79b3e9692d864b6630ae9a5edac0577902056",
+  "dsec/v0.json": "c33931396c1dca8a7bba4d83a449fda3540171b3d1cee2eed18fc359a18a6226",
+  "star/questions.json": "ecd1df306fdbb12a4669adaac33b3705eb350aefe54ae7ac980dd1486b9f1870",
+  "mvbench/questions.json": "53f5d8b69183d48e81cd37a74280fe8f9296b1f5f803b0a3cb6b21537a902d6f",
+  "training/training_samples.json": "3cd20d6005309d8c84a4a499bdd1deed239508c687ea4352f9a3ffced9983dc2",
+  "training/image_train.json": "c38eedcdc29a8f9fb523ef6eddd93e0247dc95e764beb02fd5d55d1863a01990",
+  "training/image_val.json": "5019656f9ec159b6cd4f788fa187fa735cb8cc57d3a70c8b9ee5f96214da58cf",
+  "training/star_train.json": "8ac03ffa953a6823b746d2d96c7f3d7069d2a434e1c86cb01c01bfcb01ab86bd",
+  "training/star_val.json": "e880b2b81b8bcedae3fd6d1e9331c65c63107a9d9e237a65bb29b84c20322560",
+  "training/schedule_43.json": "b0cc5d8e60a04c273f62f2c01c43faca4df2ab9b67aceb086d24f42dc1287ead",
+  "training/schedule_20261013.json": "c2dfb02233ff4426aeea627afbbcd5e8bd7e7584237a77b20ad826bac4d9e91f"
+}
