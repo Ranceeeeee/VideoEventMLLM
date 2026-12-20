@@ -4,9 +4,9 @@
 
 **Learning Robust Video Understanding under Extreme Illumination with Event Streaming**
 
-[Setup](#quick-start) · [Training](#training) · [Benchmarks](#benchmarks) · [Results](#dsec-results) · [Citation](docs/citation.bib)
+[Installation](#quick-start) · [Downloads](docs/ASSETS.md) · [Training](#training) · [Inference](docs/INFERENCE.md) · [Results](#dsec-results) · [Citation](docs/citation.bib)
 
-[Model weights](https://huggingface.co/Rancesama/Video-Event-MLLM) · [Dataset](https://huggingface.co/datasets/Rancesama/Video-Event-MLLM-Data) · [Access and dependencies](docs/ASSETS.md)
+Hugging Face · [Model weights](https://huggingface.co/Rancesama/Video-Event-MLLM) · [Dataset](https://huggingface.co/datasets/Rancesama/Video-Event-MLLM-Data) · **Access required**
 
 </div>
 
@@ -16,18 +16,30 @@ V-EventMLLM pairs RGB video with synchronized events to understand scenes when t
 |:--:|:--:|:--:|
 | ![A winding road near Interlaken with a roadside warning sign](docs/brightness_1.png) | ![The same road at one fifth of the RGB brightness](docs/brightness_0.2.png) | ![Event rendering at the same instant](docs/event.png) |
 
-**Does the car enter a tunnel near the end?** In this example the road bends left, then right, and the car passes a warning sign. At 0.2× the RGB-only 3B model also predicted a tunnel. V-EventMLLM 3B selected just the two correct statements. The images show one instant at 8 seconds. Both answers used the full 60-frame clip.
+**Does the car enter a tunnel near the end?** No. The road bends left, then right, and the car passes a warning sign. At 0.2× the RGB-only 3B model also predicted a tunnel. V-EventMLLM 3B selected just the two correct statements. The images show one instant at 8 seconds. Both answers used the full 60-frame clip.
 
-> **Code guide** · Start with [single-frame pretraining](single_frame/README.md), the [video pipeline](video_event/TRAINING.md) or [benchmark scoring](evaluation/README.md). The original experiment directories `data/`, `evaluate/`, `inference/`, `libs/`, `script/` and `train/` remain for reference. The commands below use `datasets/` for prepared data.
+| Goal | Start here |
+|---|---|
+| Run a pretrained 3B or 7B model | [Download and verify the bundle](docs/ASSETS.md) → [Run inference](docs/INFERENCE.md) |
+| Train from paired images | [Single-frame MLP](single_frame/README.md) → [Video warm start](video_event/TRAINING.md#start-with-newly-trained-single-frame-mergers) |
+| Reproduce video training from the original MLP | [Reconstruction, temporal alignment, gate and LoRA](video_event/TRAINING.md) |
+| Score a benchmark | [DSEC](docs/INFERENCE.md) · [STAR and MVBench](video_event/TRANSFER.md) · [Metrics and subsets](evaluation/README.md) |
+
+The original experiment directories `data/`, `evaluate/`, `inference/`, `libs/`, `script/` and `train/` in the GitHub repository remain for reference. The commands here use `datasets/` for prepared data.
 
 ## Quick start
 
 The two Hugging Face repositories are **private**. Downloads require access to the corresponding repositories. The [asset guide](docs/ASSETS.md) lists the separate Qwen, DINOv2, EventMLLM and video assets for each task. To inspect requirements or run unit tests, no Hub account or GPU is needed.
 
-Use Python 3.10–3.12 in an isolated environment. Run the commands below from the repository root. The reference GPU environment uses PyTorch 2.9.0 with CUDA 12.8, torchvision 0.24.0 and Transformers 4.57.1. Keep the Transformers pin for the video time-position correction.
+Use Linux with Python 3.10–3.12. The reference GPU environment uses PyTorch 2.9.0 with CUDA 12.8, torchvision 0.24.0 and Transformers 4.57.1. Keep the Transformers pin for the video time-position correction. If you already have the source, start at the virtual environment step from the repository root.
 
 ```sh
+git clone https://github.com/Ranceeeeee/VideoEventMLLM.git
+cd VideoEventMLLM
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
+python -m pip check
 python -m unittest discover -v
 python checkpoints/verify.py --manifest-only
 python fetch.py --scope dsec-3b --plan
@@ -35,7 +47,7 @@ python fetch.py --scope dsec-3b --plan
 
 ### Check a 3B run on DSEC
 
-Place the 3B backbone and DINOv2 files in [external/](external/README.md). The following commands download the 3B inference bundle and DSEC evaluation files at [pinned revisions](docs/artifacts.json). Allow about 24 GB for this download, plus space for extraction and the external models.
+Place the 3B backbone and DINOv2 files in [external/](external/README.md). The following commands download the 3B inference bundle and DSEC evaluation files at [pinned revisions](docs/artifacts.json). Allow 23.96 GB for the download or 46.64 GB with extracted files, plus space for external models, caches and outputs.
 
 ```sh
 hf auth login
@@ -46,11 +58,12 @@ python checkpoints/verify.py --root artifacts/model --variant paper/3B
 python external/verify.py --scale 3B --mode ours
 ```
 
-Select one allocated GPU with bfloat16 support. Give each run a fresh directory. The short test repeats four tasks at 0.05×, 1× and 20× and checks the decoded pixels, timestamps and greedy answers.
+Select one allocated GPU with bfloat16 support. Keep any device assignment set by your scheduler. Give each run a fresh directory. The short test repeats four tasks at 0.05×, 1× and 20× and checks the decoded pixels, timestamps and greedy answers.
 
 ```sh
-export CUDA_VISIBLE_DEVICES=0
+# export CUDA_VISIBLE_DEVICES=0  # Use only when GPU 0 is allocated to you.
 export HF_HUB_OFFLINE=1
+python -c "import torch; assert torch.cuda.device_count() == 1 and torch.cuda.is_bf16_supported()"
 python -m video_event.infer --arm native --scale 3B --smoke --output runs/check_native
 python -m video_event.infer --arm ours --scale 3B --weights artifacts/model/paper --smoke --output runs/check_ours
 ```
@@ -102,6 +115,7 @@ python -m video_event.infer --arm native --scale 3B --output runs/native_3b
 python -m video_event.infer --arm ours --scale 3B --weights artifacts/model/paper --output runs/ours_3b
 python -m evaluation dsec --predictions runs/native_3b/predictions.jsonl --output runs/native_3b/scores.json
 python -m evaluation dsec --predictions runs/ours_3b/predictions.jsonl --output runs/ours_3b/scores.json
+python -m evaluation.brightness --predictions runs/ours_3b/predictions.jsonl --output runs/ours_3b/brightness.csv
 ```
 
 The [checkpoint guide](checkpoints/README.md) covers the second training seed and ablations. The [scorer](evaluation/README.md) reports the full STAR set and the model-informed 415-question development subset separately. MVBench includes every available pair, with 445 questions from known instruction train or validation sources also broken out separately.

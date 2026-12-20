@@ -65,6 +65,37 @@ vectors for 14 of 57 clips differ from those in the original questions before
 applying the category masks. Differences across these scopes can reflect both
 the annotation revision and the selected decisions.
 
+### Export DSEC scores by brightness
+
+Run [brightness.py](brightness.py) on one complete prediction file. It uses
+the same frozen questions, counting snapshots and parsers as the pooled score.
+The input must cover all 57 clips at the original 17 brightness levels, even
+if you plan to plot only one task.
+
+```sh
+python -m evaluation.brightness --predictions runs/dsec/predictions.jsonl --output runs/dsec/brightness.csv
+```
+
+Use `--data PATH` to select another dataset root containing `dsec/`. Omit
+`--output` to print CSV to stdout. An existing output file is never overwritten.
+The CSV has 102 data rows, six per RGB brightness multiplier. The `brightness`
+column uses 1 for the original RGB input. Each row reports `correct`, `n` and
+`accuracy` as the fraction `correct / n`.
+
+| `task` | `n` per brightness | Scoring unit |
+| --- | ---: | --- |
+| `mcq`, `spatial`, `temporal_comparison` | 57 each | Exact option set per clip |
+| `all57` | 171 | All three counting categories for 57 clips |
+| `gamma` | 124 | Enabled category decisions across 50 clips |
+| `v0` | 142 | Enabled category decisions across 51 clips |
+
+For counting, `valid` counts parseable enabled decisions. Invalid answers stay
+in `n` and contribute no correct decisions. The `mae` field is blank when
+`valid` is zero. Both fields are blank for option tasks. To pool MAE across
+levels, weight each nonblank MAE by its own `valid` count. The script cross-checks
+the sums of `correct` and `n` against the pooled score for each task. The same
+clips recur across brightness levels.
+
 ## STAR and MVBench
 
 Use `task="mcq"`. The historical option parser recognizes A–D for STAR and
