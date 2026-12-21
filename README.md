@@ -35,11 +35,9 @@ python -m pip check
 
 ### 2.1 Prepare the base models
 
-Sign in with access to the [model](https://huggingface.co/Rancesama/Video-Event-MLLM) and [dataset](https://huggingface.co/datasets/Rancesama/Video-Event-MLLM-Data) repositories. Download Qwen2.5-VL-Instruct and DINOv2 separately. For the example below, use **Qwen 3B**. The full training pipeline needs **both 3B and 7B**.
+The [model weights](https://huggingface.co/Rancesama/Video-Event-MLLM) and [dataset](https://huggingface.co/datasets/Rancesama/Video-Event-MLLM-Data) are public. You can download them without a Hugging Face account. Signing in with `hf auth login` is optional.
 
-```sh
-hf auth login
-```
+Download Qwen2.5-VL-Instruct and DINOv2 separately. For the example below, use **Qwen 3B**. The full training pipeline needs **both 3B and 7B**.
 
 <details>
 <summary>Download Qwen2.5-VL-Instruct · choose 3B, 7B or both</summary>

@@ -2,7 +2,7 @@
 
 [Environment](../README.md#1-environment) · [Inference](INFERENCE.md) · [Training](../video_event/TRAINING.md) · [Path reference](../datasets/README.md)
 
-Run in Bash from the repository root. The [model](https://huggingface.co/Rancesama/Video-Event-MLLM) and [dataset](https://huggingface.co/datasets/Rancesama/Video-Event-MLLM-Data) repositories require access. On the download host, unset `HF_HUB_OFFLINE` and run `hf auth login`. The plan and verification commands work offline.
+Run in Bash from the repository root. The [model](https://huggingface.co/Rancesama/Video-Event-MLLM) and [dataset](https://huggingface.co/datasets/Rancesama/Video-Event-MLLM-Data) repositories support anonymous downloads. On the download host, unset `HF_HUB_OFFLINE`. Signing in with `hf auth login` is optional. The plan and verification commands work offline.
 
 ## Choose a download
 

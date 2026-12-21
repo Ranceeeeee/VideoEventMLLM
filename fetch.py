@@ -147,7 +147,7 @@ def fetch(folder, spec, download=None):
         # Isolate Hub metadata and partial files. Only expose a verified artifact.
         with TemporaryDirectory(dir=root / kind, prefix=".fetch-") as stage:
             download(repo_id=snapshot["repo"], repo_type=kind, filename=name,
-                     revision=snapshot["revision"], local_dir=stage, token=True)
+                     revision=snapshot["revision"], local_dir=stage)
             staged = Path(stage) / name
             if staged.resolve() != staged or target.resolve() != target:
                 raise ValueError(f"Expected regular local files under {root}")
@@ -167,7 +167,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--plan", action="store_true", help="Show sizes without network or writes")
     mode.add_argument("--verify", action="store_true", help="Read local files only")
-    mode.add_argument("--download", action="store_true", help="Use your HF account to fetch missing files")
+    mode.add_argument("--download", action="store_true", help="Download missing files from Hugging Face")
     args = parser.parse_args()
     spec = plan(args.scope)
     for kind, snapshot in spec.items():

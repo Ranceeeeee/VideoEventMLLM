@@ -143,7 +143,7 @@ class LocalFetch(unittest.TestCase):
         self.assertEqual(request["repo_type"], "dataset")
         self.assertEqual(request["revision"], "0" * 40)
         self.assertEqual(request["filename"], "nested/second.bin")
-        self.assertTrue(request["token"])
+        self.assertNotIn("token", request)
         self.assertEqual(fetch.fetch(self.root, config), 0)
         self.assertEqual(fetch.fetch(self.root, config, download), 0)
         download.assert_called_once()

@@ -9,7 +9,7 @@ that supports bfloat16. Either scale can run independently.
 ## 1. Select the model and files
 
 Follow the [asset guide](ASSETS.md) for download, extraction and external
-models. Both Hugging Face repositories require access. Every arm uses the
+models. You can download both weights and data without signing in. Every arm uses the
 selected Qwen2.5-VL-Instruct model under `external/qwen/<scale>/`. Fused
 arms also need DINOv2. All arms check the same RGB and event pixels, even
 when the model consumes only RGB.
