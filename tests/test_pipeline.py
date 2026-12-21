@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -23,8 +24,22 @@ from .test_stages import example, tiny_model
 class PipelineTests(unittest.TestCase):
     def setUp(self):
         self.directory = TemporaryDirectory()
-        self.addCleanup(self.directory.cleanup)
+        self.addCleanup(self.cleanup_test_directory)
         self.root = Path(self.directory.name)
+
+    def cleanup_test_directory(self):
+        # On Windows a replaced marker can briefly remain pending deletion.
+        for delay in (0.02, 0.05, 0.1, 0.2):
+            try:
+                self.directory.cleanup()
+                break
+            except OSError as exc:
+                if getattr(exc, "winerror", None) != 145:
+                    raise
+                time.sleep(delay)
+        else:
+            self.directory.cleanup()
+        self.assertFalse(self.root.exists())
 
     def pretrain(self, scale, smoke):
         from single_frame.train import LOGGED, SPLITS
