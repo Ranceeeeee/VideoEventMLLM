@@ -66,9 +66,13 @@ def load_merger(path, width):
     return merger.eval().requires_grad_(False)
 
 
-def load_gate(path):
+def load_gate(path, *, expected_bases=None):
     checkpoint = torch.load(path, weights_only=True, map_location="cpu")
     check(checkpoint["arm"] == "normal_balanced", "Expected shared normal_balanced exposure gate")
+    if expected_bases is not None:
+        check(checkpoint.get("supported_base_sha256") == expected_bases
+              and checkpoint.get("base_sha256") == expected_bases[1],
+              "Gate was trained with different Stage 1 or Medium weights")
     gate = FrameGate()
     gate.load_state_dict(checkpoint["state_dict"], strict=True)
     return gate.eval().requires_grad_(False)

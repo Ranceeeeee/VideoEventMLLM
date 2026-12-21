@@ -53,6 +53,44 @@ class Inventory(unittest.TestCase):
         with self.assertRaises(ValueError):
             fetch.plan("other")
 
+    def test_shared_gates_only(self):
+        model = fetch.plan("all")["model"]
+        names = {
+            "README.md", "manifest.json", "NOTICE.txt", "lineage.json",
+            "LICENSES/Apache-2.0.txt", "LICENSES/Qwen-3B.txt",
+            "paper/shared/exposure_gate.pt", "seed43/shared/exposure_gate.pt",
+        }
+        with patch.object(fetch, "local_index", wraps=fetch.local_index) as index:
+            gates = fetch.plan("shared-gates")
+        index.assert_called_once_with("checkpoints/manifest.json", model["files"]["manifest.json"])
+        self.assertEqual(gates, {"model": {**model, "files": {n: model["files"][n] for n in names}}})
+
+    def test_gate_training_scopes(self):
+        full = fetch.plan("all")
+        dataset = {
+            "README.md", "LAYOUT.md", "contents.json", "tools/unpack.py",
+            "annotations/dsec/gamma.json", "annotations/dsec/v0.json",
+            "annotations/dsec/media_manifest.json", "annotations/dsec/questions_original.json",
+            "annotations/mvbench/media_manifest.json", "annotations/star/media_manifest.json",
+            "annotations/training/schedule_20261013.json", "annotations/training/schedule_43.json",
+            "annotations/training/training_samples.json",
+            "media/train/index.json", "media/val/index.json",
+        }
+        dataset.update(f"media/train/train-{i:03d}.tar" for i in range(14))
+        dataset.update(f"media/val/val-{i:03d}.tar" for i in range(2))
+        for scope, run in (("gate-paper", "paper"), ("gate-seed43", "seed43")):
+            with self.subTest(scope=scope):
+                model = {
+                    "README.md", "manifest.json", "NOTICE.txt", "lineage.json",
+                    "LICENSES/Apache-2.0.txt", "LICENSES/Qwen-3B.txt",
+                    f"{run}/3B/stage1.pt", f"{run}/3B/kl_medium.pt",
+                }
+                expected = {
+                    kind: {**full[kind], "files": {name: full[kind]["files"][name] for name in names}}
+                    for kind, names in (("dataset", dataset), ("model", model))
+                }
+                self.assertEqual(fetch.plan(scope), expected)
+
     def test_inconsistent_indexes(self):
         inventory = fetch.ROOT / "docs/artifacts.json"
         release = json.loads(inventory.read_bytes())

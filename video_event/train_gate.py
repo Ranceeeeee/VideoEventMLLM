@@ -1,12 +1,13 @@
 """Fit the shared 3B exposure gate from two frozen projection heads."""
 
 import argparse
+import json
 from pathlib import Path
 import torch
-from .common import ROOT, RATIOS, brightness, check, common_options, digest, initialize, read, write
+from .common import GATE_SEEDS, RATIOS, brightness, check, common_options, digest, initialize, write
 from .model import Encoder
 from .fusion import FrameGate, gate_inputs, load_gate, load_merger
-from .train_alignment import pair, training_data
+from .train_alignment import checked_head, pair, training_data
 
 TRAIN_RATIOS = (0.05, 0.2, 0.75, 1.0, 2.0, 5.0, 20.0)
 
@@ -115,30 +116,24 @@ def fit(args, train, val, arm):
 
 
 def validate_bases(args):
-    files = read(ROOT / "checkpoints" / "manifest.json")["files"]
-    for run, seed in (("paper", 20261008), ("seed43", 43)):
-        known = [files[f"{run}/3B/{name}.pt"]["sha256"] for name in ("stage1", "kl_medium")]
-        if args.bases == known and args.seed == seed:
-            return
-    a, b = (read(path.parent / "complete.json") for path in (args.stage1, args.medium))
-    check(
-        [a["sha256"], b["sha256"]] == args.bases
-        and b["initial_sha256"] == a["sha256"]
-        and a["scale"] == b["scale"] == "3B"
-        and a["seed"] == b["seed"] == (42 if args.seed == 20261008 else args.seed)
-        and a["stage"] == "stage1"
-        and b["stage"] == "medium"
-        and (args.smoke or a["steps"] == b["steps"] == 900),
-        "Incorrect exposure gate training inputs",
-    )
+    check(args.scale == "3B", "The gate is shared across scales. Fit it once on 3B.")
+    alignment_seeds = {gate: training for training, gate in GATE_SEEDS.items()}
+    check(args.seed in alignment_seeds, "Gate seed must be 20261008 (paper) or 43 (second run)")
+    seed = alignment_seeds[args.seed]
+    stage1 = checked_head(args.stage1, "3B", "stage1", seed, args.smoke)
+    medium = checked_head(args.medium, "3B", "medium", seed, args.smoke, parent_sha=stage1)
+    check(stage1 != medium, "Two distinct gate bases are required")
+    return [stage1, medium]
 
 
 def train_gate(args):
-    check(args.scale == "3B", "The gate is shared across scales. Fit it once on 3B.")
+    args.bases = validate_bases(args)
+    if args.check_only:
+        for path in (args.stage1, args.medium):
+            load_merger(path, 2048)
+        print(json.dumps(dict(gate_seed=args.seed, stage1=args.bases[0], medium=args.bases[1])))
+        return
     initialize(args)
-    args.bases = [digest(args.stage1), digest(args.medium)]
-    check(len(set(args.bases)) == 2, "Two distinct gate bases are required")
-    validate_bases(args)
     engine = Encoder(args.external, "3B", args.medium)
     stage1 = load_merger(args.stage1, 2048).cuda()
     data = {
@@ -158,17 +153,22 @@ def train_gate(args):
         ),
     )
     path = args.output / "normal_balanced" / "best.pt"
-    load_gate(path)
+    load_gate(path, expected_bases=args.bases)
     write(
         args.output / "complete.json",
-        dict(validation=scores, sha256=digest(path), training_bases=args.bases),
+        dict(validation=scores, sha256=digest(path), training_bases=args.bases,
+             seed=args.seed, arm="normal_balanced", smoke=args.smoke),
     )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    common_options(parser)
+    common_options(parser, require_output=False)
     parser.add_argument("--stage1", required=True, type=Path)
     parser.add_argument("--medium", required=True, type=Path)
-    parser.add_argument("--seed", type=int, default=20261008)
-    train_gate(parser.parse_args())
+    parser.add_argument("--seed", type=int, choices=tuple(GATE_SEEDS.values()), default=20261008)
+    parser.add_argument("--check-only", action="store_true", help="Verify both training heads on CPU and exit")
+    args = parser.parse_args()
+    if not args.check_only and args.output is None:
+        parser.error("Set --output to a fresh directory for training")
+    train_gate(args)

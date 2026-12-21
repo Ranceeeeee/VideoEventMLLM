@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
 REPOS = {"model": "Rancesama/Video-Event-MLLM", "dataset": "Rancesama/Video-Event-MLLM-Data"}
-SCOPES = ("dsec-native", "dsec-3b", "dsec-7b", "all")
+GATE_RUNS = {"gate-paper": "paper", "gate-seed43": "seed43"}
+SCOPES = ("dsec-native", "dsec-3b", "dsec-7b", "shared-gates", *GATE_RUNS, "all")
 
 
 def validate_spec(spec):
@@ -58,6 +59,15 @@ def plan(scope):
         downloaded = release["model"]["files"].get(path)
         if not downloaded or any(downloaded[k] != expected[k] for k in ("bytes", "sha256")):
             raise ValueError(f"Checkpoint metadata differs for {path}")
+    model_files = release["model"]["files"]
+    needed = ["manifest.json", "README.md", "NOTICE.txt"]
+    needed.extend(k for k in model_files if k.startswith("LICENSES/"))
+    if scope == "shared-gates":
+        needed.append("lineage.json")
+        needed.extend(f"{run}/shared/exposure_gate.pt" for run in GATE_RUNS.values())
+        release["model"]["files"] = {name: model_files[name] for name in sorted(needed)}
+        return {"model": release["model"]}
+
     files = release["dataset"]["files"]
     annotations = local_index("datasets/annotations.sha256.json", files["annotations.sha256.json"])
     # Six third-party label files are restored locally from their original sources.
@@ -69,22 +79,27 @@ def plan(scope):
     if scope == "all":
         return release
 
-    # The unpacker checks all nine bundled annotations even for benchmark-only extraction.
+    # The unpacker checks all nine bundled annotations regardless of the media groups.
+    gate_run = GATE_RUNS.get(scope)
+    media = ("media/train/", "media/val/") if gate_run else ("media/evaluation/",)
     release["dataset"]["files"] = {
         name: info for name, info in files.items()
-        if name.startswith(("annotations/", "media/evaluation/"))
+        if name.startswith(("annotations/", *media))
         or name in ("tools/unpack.py", "contents.json", "README.md", "LAYOUT.md")
     }
     if scope == "dsec-native":
         del release["model"]
+        return release
+
+    if gate_run:
+        # Both teachers come from the same run. The trained gate is an output.
+        needed.extend([f"{gate_run}/3B/stage1.pt", f"{gate_run}/3B/kl_medium.pt", "lineage.json"])
     else:
         scale = {"dsec-3b": "3B", "dsec-7b": "7B"}[scope]
         variant = models["variants"]["paper/" + scale]
-        needed = [variant["gate"], variant["merger"], "manifest.json", "README.md", "NOTICE.txt"]
+        needed.extend([variant["gate"], variant["merger"]])
         needed += [variant["lora"] + "/" + f for f in ("adapter_config.json", "adapter_model.safetensors")]
-        files = release["model"]["files"]
-        needed.extend(k for k in files if k.startswith("LICENSES/"))
-        release["model"]["files"] = {name: files[name] for name in sorted(needed)}
+    release["model"]["files"] = {name: model_files[name] for name in sorted(needed)}
     return release
 
 

@@ -101,6 +101,39 @@ def validation(engine, data, examples, weight, smoke):
     return report
 
 
+def checked_head(path, scale, stage, seed, smoke, parent_sha=None):
+    """Identify a released head, a completed alignment run or its pipeline export."""
+    sha = digest(path)
+    run = {42: "paper", 43: "seed43"}[seed]
+    files = read(ROOT / "checkpoints" / "manifest.json")["files"]
+    name = "stage1.pt" if stage == "stage1" else f"kl_{stage}.pt"
+    if sha == files[f"{run}/{scale}/{name}"]["sha256"]:
+        if parent_sha is not None:
+            check(parent_sha == files[f"{run}/{scale}/stage1.pt"]["sha256"],
+                  "Released Medium requires its original Stage 1")
+        return sha
+    check(not any(item["sha256"] == sha for item in files.values()),
+          f"Wrong released head for {run}/{scale}/{name}")
+    exported = path.parent / "alignment.json"
+    if exported.is_file():
+        record = read(exported).get(stage, {})
+    else:
+        marker = path.parent / "complete.json"
+        check(marker.is_file(), f"Missing alignment record for {path}")
+        record = read(marker)
+    steps = record.get("steps")
+    check(
+        record.get("sha256") == sha and record.get("scale") == scale
+        and record.get("seed") == seed and record.get("stage") == stage
+        and (steps == 900 or (smoke and steps == 1))
+        and record.get("checkpoint") == ("epoch06.pt" if steps == 900 else "epoch01.pt")
+        and record.get("kl_weight") == KL_WEIGHT.get((scale, stage), 0.0)
+        and (parent_sha is None or record.get("initial_sha256") == parent_sha),
+        f"Incorrect {scale} {stage} checkpoint, seed, budget or parent: {path}",
+    )
+    return sha
+
+
 def train(args):
     check(
         (args.stage == "stage1") == (args.initial is None),
@@ -118,21 +151,8 @@ def train(args):
         expected = source["sha256"]
     elif args.stage == "stage1":
         expected = read(ROOT / "external" / "sha256.json")[f"eventmllm/{args.scale}/best.pt"]
-    elif (initial.parent / "complete.json").exists():
-        parent = read(initial.parent / "complete.json")
-        check(
-            parent["stage"] == "stage1"
-            and parent["scale"] == args.scale
-            and parent["seed"] == args.seed
-            and (args.smoke or parent["steps"] == 900),
-            "Incorrect previous stage",
-        )
-        expected = parent["sha256"]
     else:
-        run = "paper" if args.seed == 42 else "seed43"
-        expected = read(ROOT / "checkpoints" / "manifest.json")["files"][
-            f"{run}/{args.scale}/stage1.pt"
-        ]["sha256"]
+        expected = checked_head(initial, args.scale, "stage1", args.seed, args.smoke)
     check(digest(initial) == expected, "Incorrect initialization")
     initialize(args)
     weight = KL_WEIGHT.get((args.scale, args.stage), 0.0)

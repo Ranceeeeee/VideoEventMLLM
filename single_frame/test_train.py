@@ -137,12 +137,20 @@ class SingleFrameTest(unittest.TestCase):
             self.assertEqual((report["best_epoch"], report["steps"]), (1, 1))
             self.assertEqual([row["epoch"] for row in read(output / "history.json")], [0, 1])
             path, record = single_frame_input(root, "3B", True)
-            self.assertEqual(record["sha256"], report["sha256"])
+            self.assertEqual(record, read(output / "complete.json"))
+            self.assertEqual(record["checkpoint"], path.name)
+            self.assertEqual(record["validation_ratios"], [0.05, 1.0, 15.0])
+            self.assertEqual(record["best_mean"], report["best_mean"])
+            self.assertEqual(record["init_sha256"], hashlib.sha256((output / "init.pt").read_bytes()).hexdigest())
             initial, fitted = (load_merger(p, TinyFeatures.width) for p in (output / "init.pt", path))
             self.assertTrue(any(not torch.equal(a, b) for a, b in zip(initial.parameters(), fitted.parameters())))
             with self.assertRaises(ValueError):
                 single_frame_input(root, "3B", False)
+            with (output / "init.pt").open("ab") as stream:
+                stream.write(b"damage")
+            with self.assertRaisesRegex(ValueError, "initialization changed"):
+                single_frame_input(root, "3B", True)
             with path.open("ab") as stream:
                 stream.write(b"damage")
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "checkpoint changed"):
                 single_frame_input(root, "3B", True)
