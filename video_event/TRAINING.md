@@ -2,12 +2,9 @@
 
 [Assets](../docs/ASSETS.md) · [Image training](../single_frame/README.md) · [DSEC inference](../docs/INFERENCE.md) · [STAR and MVBench](TRANSFER.md) · [Scoring](../evaluation/README.md)
 
-Run from the repository root on **one visible GPU** with bfloat16 support.
-Use a fresh output directory on a filesystem that supports hard links.
-Prepare the [training assets](../docs/ASSETS.md#restore-the-full-workspace)
-first. Both scales need Qwen2.5-VL, DINOv2, DSEC training and evaluation
-clips, image instructions and paired STAR instruction videos. MVBench is
-optional for training.
+Run in Bash from the repository root. Expose **one GPU** with bfloat16
+support for training. Give each run a fresh directory on a filesystem
+that supports hard links.
 
 ### Choose a starting point
 
@@ -15,15 +12,19 @@ optional for training.
 | --- | --- |
 | Original EventMLLM image mergers | Install `external/eventmllm/{3B,7B}/best.pt` and [run the pipeline](#run-the-pipeline). |
 | Fresh image pairs | [Train the image mergers](#start-with-newly-trained-single-frame-mergers) and pass their parent directory. |
+| Gate training only | [Download the two 3B heads and fit a new gate](#train-only-the-gate-from-released-heads). |
+| Existing gate | [Reuse a released gate](#reuse-a-released-gate) while training the other components. |
 | One scale or one component | [Run individual stages](#inspect-individual-stages). |
 | Completed model | Go straight to [DSEC inference](../docs/INFERENCE.md). |
 
 ## Run the pipeline
 
-The [runner](pipeline.py) processes **3B, then 7B**. It verifies each
-checkpoint before passing it to the next stage. The default route checks
-the original image mergers against [their SHA-256 hashes](../external/sha256.json).
-It trains all video components locally.
+Prepare the [training assets](../docs/ASSETS.md#restore-the-full-workspace)
+with `--scope training`. The [runner](pipeline.py) processes **3B, then 7B**.
+It needs both Qwen2.5-VL scales, DINOv2, DSEC training and evaluation
+clips, image instructions and paired STAR instruction videos. The default
+route checks the original image mergers against [their hashes](../external/sha256.json)
+and trains all video components locally.
 
 ```sh
 # Keep the GPU assignment from your scheduler, or expose one allocated GPU.
@@ -45,11 +46,12 @@ python -m video_event.pipeline --seed 42 --output runs/full42
 | Mixed LoRA | Matching Strong and shared gate | `weights/<scale>/lora/` and `weights/<scale>/export.json` |
 | DSEC | Strong, gate and LoRA | `<scale>/dsec/predictions.jsonl` and full-run `scores.json` |
 
-The runner fits the gate once during the 3B pass. It finishes 3B inference
-before starting 7B Stage 1. Smoke runs use short training schedules and
-produce 12 DSEC answers per scale. Full runs produce 3,876 per scale and
-score them on CPU. Override the default roots with `--data datasets` and
-`--external external`.
+The runner fits one gate during the 3B pass. It reloads each scale's
+export for frozen DSEC inference and checks the component hashes in
+`<scale>/dsec/binding.json` against `weights/<scale>/export.json`. Smoke
+runs generate 12 answers per scale. Full runs generate 3,876 per scale
+and score them on CPU. To change the default roots, pass `--data` and
+`--external`.
 
 ### Start with newly trained single-frame mergers
 
@@ -64,20 +66,22 @@ python -m single_frame.train --scale 7B --seed 42 --data datasets/EventMLLM --ou
 python -m video_event.pipeline --single-frame-root runs/pretrain --seed 42 --output runs/video
 ```
 
-Keep `best.pt` and `complete.json` together under each scale. The pipeline
-checks both before training. For a short test add `--smoke` to all three
-commands and use separate paths. Full video runs require 2,130 image
-updates per scale.
+Each image run trains only the merger and selects the lowest validation
+loss over epochs 1–30. Keep `best.pt` and `complete.json` together under
+each scale. The pipeline checks both before training. For a short test add
+`--smoke` to all three commands and use separate paths. Full video runs
+require 2,130 image updates per scale.
 
 ### Reuse a released gate
 
-On the download host, unset `HF_HUB_OFFLINE` before fetching the gates.
-Supply the matching gate file to **skip 3B Medium and gate fitting**.
+With the full training inputs ready, supply the matching published gate
+to **skip 3B Medium and gate fitting**.
 The other eight stages still run. The pipeline checks the gate against
 the selected release and records its source in `weights/shared/gate_source.json`.
 
 ```sh
-python fetch.py --scope shared-gates --download
+unset HF_HUB_OFFLINE
+python fetch.py --scope shared-gates --download &&
 python -m video_event.pipeline --seed 42 \
   --pretrained-gate artifacts/model/paper/shared/exposure_gate.pt \
   --output runs/reuse42
@@ -89,25 +93,40 @@ and a fresh output path. Both options also work with `--smoke` or
 
 ## Inspect individual stages
 
-The following **smoke** examples test individual components. Stage 2 and
-the gate consume the local Stage 1 output. The isolated LoRA example uses
-a released Strong head and gate from `--scope all`. Use the pipeline to connect a new training
-run through LoRA, export and evaluation.
+These are the same programs the pipeline runs, with **separate output
+directories**. The smoke examples connect Stage 1 to both Stage 2 branches
+and the gate. The standalone LoRA example uses released visual weights.
+The pipeline starts its own stages and builds the input and export records
+needed to train and evaluate a new model end to end.
 
 ### Stage 1 · Frame reconstruction
+
+Adapt the image merger to video. Only the merger learns. Frozen Qwen
+provides the normal-light RGB target and the RGB and event tokens.
+Frozen DINOv2 provides illumination features. Only the student's RGB
+input varies in brightness. The loss is patch MSE.
+
+Use the [DSEC alignment split](../datasets/README.md#dsec-training-and-validation)
+with 900 training and 108 validation clips of 12 frame pairs each. The
+`alignment` download supplies these clips. Supply the matching image
+merger separately.
 
 ```sh
 python -m video_event.train_alignment --scale 3B --stage stage1 --seed 42 \
   --smoke --output runs/parts/stage1
 ```
 
-For a new image merger add `--single-frame-root runs/pretrain`.
-Stage 1 trains on 900 clips and validates on 108, each with 12 paired
-frames. It minimizes patch MSE against the normal-light RGB teacher.
-Only the student RGB brightness varies. Each frame yields 144 tokens of
-width 2,048 for 3B or 3,584 for 7B.
+For a new image merger add `--single-frame-root runs/pretrain`. Check
+`runs/parts/stage1/complete.json` for `stage1`, the image checkpoint's
+`initial_sha256` and the saved `checkpoint`. Smoke selects `epoch01.pt`.
+Full training passes **`epoch06.pt`** to Stage 2.
 
 ### Stage 2 · Temporal relation alignment
+
+Start each branch independently from the same Stage 1 merger. Continue
+training the merger on the same clips with both encoders frozen. A KL
+loss teaches the student which frames resemble each other. **Strong**
+feeds LoRA and inference. **Medium** supplies the second 3B gate input.
 
 ```sh
 python -m video_event.train_alignment --scale 3B --stage strong --seed 42 \
@@ -116,15 +135,19 @@ python -m video_event.train_alignment --scale 3B --stage medium --seed 42 \
   --initial runs/parts/stage1/epoch01.pt --smoke --output runs/parts/medium
 ```
 
+For full training, drop `--smoke`, use fresh directories and pass Stage 1's
+`epoch06.pt` to each branch. A matching released `<scale>/stage1.pt` also
+works. Check that each branch's `complete.json` records the correct
+`stage` and that `initial_sha256` equals the Stage 1 `sha256`. Keep the
+completion record alongside each local checkpoint.
+
 For **7B only**, change the scale and output paths for Stage 1 and Strong,
-point `--initial` to that 7B Stage 1 file and skip Medium and gate fitting.
-For full alignment, remove `--smoke`, choose new directories and pass
-**`epoch06.pt`** from Stage 1 to each branch. Preserve the corresponding
-`complete.json`. A matching released `<scale>/stage1.pt` is also valid.
+point `--initial` to the 7B Stage 1 file and skip Medium and gate fitting.
 
 <details>
 <summary>Alignment schedule and loss</summary>
 
+Each frame yields 144 tokens of width 2,048 for 3B or 3,584 for 7B.
 Both [alignment stages](train_alignment.py) use Adam at 1e-4 with six
 clips per update, six epochs and 900 updates. Smoke mode uses two clips in
 one update. Each saved epoch is reloaded and checked. Stage 1's `best.json`
@@ -140,16 +163,60 @@ diagonal. Temperature is 0.005. The fixed coefficients are
 
 ### Gate · Shared exposure control
 
+The [gate](train_gate.py) learns one weight per frame to blend RGB and
+fused tokens. Only the gate trains. Qwen, DINOv2 and both 3B heads stay
+frozen. Medium must come from the exact Stage 1 checkpoint supplied here.
+
+Use the local Stage 1 and Medium smoke outputs for a short fit.
+
 ```sh
 python -m video_event.train_gate --scale 3B --seed 20261008 \
   --stage1 runs/parts/stage1/epoch01.pt --medium runs/parts/medium/epoch01.pt \
   --smoke --output runs/parts/gate
 ```
 
-The [gate](train_gate.py) requires the exact 3B Stage 1 parent of Medium.
-For a CPU check, replace `--output runs/parts/gate` with `--check-only`.
-For a full fit, supply both `epoch06.pt` files and omit `--smoke`.
-Both scales use `normal_balanced/best.pt`.
+For a full fit from local heads, supply both `epoch06.pt` files, use a new
+output and omit `--smoke`.
+
+#### Train only the gate from released heads
+
+Start here to fit a gate without running Stage 1 or Stage 2. Prepare
+[Hub access](../docs/ASSETS.md) and [Qwen 3B and DINOv2](../docs/ASSETS.md#provide-the-external-models).
+`gate-paper` supplies the two frozen heads and DSEC training and validation
+clips. This route needs no single-frame initializer, instructions, 7B
+model or DSEC evaluation media.
+
+```sh
+unset HF_HUB_OFFLINE
+python fetch.py --scope gate-paper --download &&
+python artifacts/dataset/tools/unpack.py --groups train val --output datasets &&
+python datasets/verify.py datasets --alignment-only --paths &&
+python external/verify.py --mode ours --scale 3B
+```
+
+The CPU check loads both heads and prints their hashes. The next command
+performs the full GPU fit. For a one-epoch test add `--smoke` to the
+command with `--output` and use a different output directory.
+
+```sh
+export HF_HUB_OFFLINE=1
+python -m video_event.train_gate --scale 3B --seed 20261008 \
+  --stage1 artifacts/model/paper/3B/stage1.pt \
+  --medium artifacts/model/paper/3B/kl_medium.pt --check-only &&
+python -m video_event.train_gate --scale 3B --seed 20261008 \
+  --stage1 artifacts/model/paper/3B/stage1.pt \
+  --medium artifacts/model/paper/3B/kl_medium.pt --output runs/gate42
+```
+
+Check `runs/gate42/complete.json` for both hashes in `training_bases`,
+`arm=normal_balanced` and `smoke=false`. The selected weights are in
+`runs/gate42/normal_balanced/best.pt`. For the second run, use
+`gate-seed43`, change `paper` to `seed43` in both paths, pass `--seed 43`
+to both Gate commands and write to `runs/gate43`.
+
+This standalone fit ends at the gate. The pipeline's `--pretrained-gate`
+checks for an exact released file. To train LoRA with a freshly fitted
+gate, let the pipeline fit and pass it forward automatically.
 
 <details>
 <summary>Gate objective and schedule</summary>
@@ -165,6 +232,12 @@ exposures receive weights of 0.4, 0.2 and 0.4 in the balanced objective.
 
 ### LoRA · Mixed image and video instructions
 
+Adapt Qwen's language layers to answer image and video questions. Only
+the LoRA parameters learn. The base weights, Strong merger, DINOv2 and
+gate stay frozen. For these standalone examples, prepare the
+[instruction data and released weights](../docs/ASSETS.md#restore-the-full-workspace)
+using `--scope all`.
+
 ```sh
 python -m video_event.train_lora --scale 3B --seed 42 --weights artifacts/model/paper \
   --smoke --output runs/parts/lora_3b
@@ -172,10 +245,12 @@ python -m video_event.train_lora --scale 7B --seed 42 --weights artifacts/model/
   --smoke --output runs/parts/lora_7b
 ```
 
-Choose either scale. `--weights` accepts a matching release root or the
-pipeline's `weights/` with `<scale>/inputs.json`. The [trainer](train_lora.py)
-freezes Strong and the gate, then writes the language adapter under `lora/`.
-A standalone adapter requires the corresponding visual weights for inference.
+Choose either scale. The [trainer](train_lora.py) accepts a matching release
+root or the pipeline's `weights/` with `<scale>/inputs.json`. For a full run,
+omit `--smoke` and use a fresh directory. Check `complete.json` for 1,500
+steps, the two visual weight hashes and the adapter hashes. The adapter
+and config are under `lora/`. Only the pipeline assembles a complete
+[inference export](../docs/INFERENCE.md#4-deploy-a-trained-export-on-another-machine).
 
 <details>
 <summary>LoRA schedule and inputs</summary>
