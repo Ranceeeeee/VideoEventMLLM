@@ -61,9 +61,12 @@ The image seed is independent of the video seed. Retraining the image
 mergers creates a new experiment.
 
 ```sh
-python -m single_frame.train --scale 3B --seed 42 --data datasets/EventMLLM --output runs/pretrain/3B &&
-python -m single_frame.train --scale 7B --seed 42 --data datasets/EventMLLM --output runs/pretrain/7B &&
-python -m video_event.pipeline --single-frame-root runs/pretrain --seed 42 --output runs/video
+python -m single_frame.train --scale 3B --seed 42 \
+  --data datasets/EventMLLM --output runs/pretrain/3B &&
+python -m single_frame.train --scale 7B --seed 42 \
+  --data datasets/EventMLLM --output runs/pretrain/7B &&
+python -m video_event.pipeline --single-frame-root runs/pretrain --seed 42 \
+  --output runs/video
 ```
 
 Each image run trains only the merger and selects the lowest validation

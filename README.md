@@ -96,7 +96,8 @@ For a **new training run**, begin here after [the base models](#21-prepare-the-b
 
 ```sh
 python fetch.py --scope training --download &&
-python artifacts/dataset/tools/unpack.py --groups train val evaluation --output datasets &&
+python artifacts/dataset/tools/unpack.py --groups train val evaluation \
+  --output datasets &&
 python datasets/verify.py datasets --alignment-only --paths &&
 python datasets/verify.py datasets --dsec-only --media
 ```
@@ -113,8 +114,10 @@ Both warm starts need the two LoRA inputs. Put `STAR_train.json` and `STAR_val.j
 
 ```sh
 python artifacts/dataset/tools/restore_image_qa.py datasets/EventMLLM datasets &&
-python artifacts/dataset/tools/restore_video_labels.py --star upstream/STAR/annotations --output datasets &&
-python artifacts/dataset/tools/check_video.py --code . --data datasets --groups instructions
+python artifacts/dataset/tools/restore_video_labels.py \
+  --star upstream/STAR/annotations --output datasets &&
+python artifacts/dataset/tools/check_video.py \
+  --code . --data datasets --groups instructions
 ```
 
 See [stage-specific downloads and checks](docs/ASSETS.md#restore-the-full-workspace) if you only need alignment, gate fitting or LoRA.
@@ -136,8 +139,10 @@ Use a new directory for the full run. Each model produces **3,876 answers** from
 
 ```sh
 out=runs/dsec/3B_ours
-python -m video_event.infer --scale 3B --arm ours --weights artifacts/model/paper --output "$out" &&
-python -m evaluation dsec --predictions "$out/predictions.jsonl" --output "$out/scores.json"
+python -m video_event.infer --scale 3B --arm ours \
+  --weights artifacts/model/paper --output "$out" &&
+python -m evaluation dsec --predictions "$out/predictions.jsonl" \
+  --output "$out/scores.json"
 ```
 
 Run the **Native RGB baseline** on the same clips with the same Qwen scale. This uses the original Qwen weights.
@@ -145,7 +150,8 @@ Run the **Native RGB baseline** on the same clips with the same Qwen scale. This
 ```sh
 out=runs/dsec/3B_native
 python -m video_event.infer --scale 3B --arm native --output "$out" &&
-python -m evaluation dsec --predictions "$out/predictions.jsonl" --output "$out/scores.json"
+python -m evaluation dsec --predictions "$out/predictions.jsonl" \
+  --output "$out/scores.json"
 ```
 
 In each `scores.json`, compare accuracy and F1 for the [three choice tasks](evaluation/README.md#dsec). For Counting, report MAE with the valid count for each model. The [paper results](evaluation/README.md#dsec-results) use the `gamma` development subset. Scores for `all57` and `v0` are reported separately.
@@ -169,7 +175,8 @@ Prepare [training data](#23-prepare-training-data) first. Choose **one** of the 
 **Option A · Use the original image MLPs.** Place the two EventMLLM checkpoints at `upstream/EventMLLM_release/checkpoints/qwen{3b,7b}/indicator/checkpoints/best.pt`. The installer checks both files and copies them to `external/eventmllm/{3B,7B}/best.pt`.
 
 ```sh
-python artifacts/model/tools/install_initializers.py --upstream upstream/EventMLLM_release --code . &&
+python artifacts/model/tools/install_initializers.py \
+  --upstream upstream/EventMLLM_release --code . &&
 python external/verify.py
 ```
 

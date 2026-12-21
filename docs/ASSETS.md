@@ -88,7 +88,8 @@ Choose one route for Stage 1.
 **Original initialization.** Obtain the [EventMLLM release](https://github.com/CheungBH/EventMLLM) and place both `checkpoints/qwen{3b,7b}/indicator/checkpoints/best.pt` files under `upstream/EventMLLM_release/`. The installer in `training`, `all` and `dsec-all` checks both sources and copies them to `external/eventmllm/{3B,7B}/best.pt`.
 
 ```sh
-python artifacts/model/tools/install_initializers.py --upstream upstream/EventMLLM_release --code . &&
+python artifacts/model/tools/install_initializers.py \
+  --upstream upstream/EventMLLM_release --code . &&
 python external/verify.py
 ```
 
@@ -107,7 +108,8 @@ Keep `runs/pretrain/<scale>/{best.pt,complete.json}` together. Pass `--single-fr
 **Full video pipeline** (`training` or `all`). Restore all DSEC groups, then prepare both LoRA inputs below. The pipeline produces `weights/` and per-scale DSEC predictions and scores under your run directory.
 
 ```sh
-python artifacts/dataset/tools/unpack.py --groups train val evaluation --output datasets &&
+python artifacts/dataset/tools/unpack.py --groups train val evaluation \
+  --output datasets &&
 python datasets/verify.py datasets --alignment-only --paths &&
 python datasets/verify.py datasets --dsec-only --media
 ```
@@ -128,7 +130,8 @@ python datasets/verify.py datasets --alignment-only --paths
 
 ```sh
 python artifacts/dataset/tools/restore_image_qa.py datasets/EventMLLM datasets &&
-python artifacts/dataset/tools/restore_image_qa.py datasets/EventMLLM datasets --verify-only
+python artifacts/dataset/tools/restore_image_qa.py datasets/EventMLLM datasets \
+  --verify-only
 ```
 
 For [standalone LoRA](../video_event/TRAINING.md#inspect-individual-stages) with a released Strong head and gate, choose `all`. If skipping DSEC extraction, copy both schedules after restoring image QA. The trainer writes the adapter to `lora/` in the run directory.
@@ -146,15 +149,18 @@ Use `training` for instructions, Native or an existing export. Choose `all` for 
 
 ```sh
 # Run only the applicable command(s).
-python artifacts/dataset/tools/restore_video_labels.py --star upstream/STAR/annotations --output datasets
-python artifacts/dataset/tools/restore_video_labels.py --mvbench upstream/MVBench/json --output datasets
+python artifacts/dataset/tools/restore_video_labels.py \
+  --star upstream/STAR/annotations --output datasets
+python artifacts/dataset/tools/restore_video_labels.py \
+  --mvbench upstream/MVBench/json --output datasets
 ```
 
 For transfer without DSEC extraction, also copy the matching manifest after restoring labels. Set `benchmark=mvbench` for MVBench.
 
 ```sh
 benchmark=star
-cp -n "artifacts/dataset/annotations/$benchmark/media_manifest.json" "datasets/$benchmark/"
+cp -n "artifacts/dataset/annotations/$benchmark/media_manifest.json" \
+  "datasets/$benchmark/"
 ```
 
 Supply the paired RGB and simulated event files at the [recorded paths](../datasets/README.md#instructions-and-transfer). Eleven MVBench questions use STAR media. **Restoring labels does not generate event videos.** Exact event reconstruction using `artifacts/dataset/VIDEO_SOURCES.md` remains unverified.
@@ -162,7 +168,8 @@ Supply the paired RGB and simulated event files at the [recorded paths](../datas
 Choose the applicable CPU check. `instructions` verifies scheduled STAR training windows for both seeds and all validation windows. The transfer groups verify the selected benchmark's sampled frames before [inference](../video_event/TRANSFER.md).
 
 ```sh
-python artifacts/dataset/tools/check_video.py --code . --data datasets --groups instructions
+python artifacts/dataset/tools/check_video.py \
+  --code . --data datasets --groups instructions
 python artifacts/dataset/tools/check_video.py --code . --data datasets --groups star
 python artifacts/dataset/tools/check_video.py --code . --data datasets --groups mvbench
 ```
