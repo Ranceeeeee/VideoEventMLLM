@@ -41,3 +41,34 @@ build/
 .env
 venv/
 *.log
+
+# Local credentials, editor state and machine-specific settings
+.ssh/
+.aws/
+.vscode/
+.idea/
+.codex/
+.netrc
+.git-credentials
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+credentials.json
+secrets.json
+*.local.yaml
+*.local.json
+
+# Private experiments and generated evaluation records
+/data/
+/train/
+/inference/
+/evaluate/
+/libs/
+/script/
+predictions.jsonl
+*.bundle
+wandb/
+events.out.tfevents.*
