@@ -11,7 +11,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parent
 REPOS = {"model": "Rancesama/Video-Event-MLLM", "dataset": "Rancesama/Video-Event-MLLM-Data"}
 GATE_RUNS = {"gate-paper": "paper", "gate-seed43": "seed43"}
-SCOPES = ("dsec-native", "dsec-3b", "dsec-7b", "shared-gates", *GATE_RUNS, "all")
+SCOPES = ("dsec-native", "dsec-3b", "dsec-7b", "dsec-all", "alignment",
+          "training", "shared-gates", *GATE_RUNS, "all")
 
 
 def validate_spec(spec):
@@ -78,16 +79,23 @@ def plan(scope):
         raise ValueError("Bundled annotations differ from the dataset index")
     if scope == "all":
         return release
+    if scope == "training":
+        # The pipeline builds its own heads, gate and adapters.
+        needed.append("tools/install_initializers.py")
+        release["model"]["files"] = {name: model_files[name] for name in sorted(needed)}
+        return release
 
     # The unpacker checks all nine bundled annotations regardless of the media groups.
     gate_run = GATE_RUNS.get(scope)
-    media = ("media/train/", "media/val/") if gate_run else ("media/evaluation/",)
+    media = ("media/train/", "media/val/") if gate_run or scope == "alignment" else ("media/evaluation/",)
     release["dataset"]["files"] = {
         name: info for name, info in files.items()
         if name.startswith(("annotations/", *media))
         or name in ("tools/unpack.py", "contents.json", "README.md", "LAYOUT.md")
     }
-    if scope == "dsec-native":
+    if scope == "dsec-all":
+        return release
+    if scope in ("dsec-native", "alignment"):
         del release["model"]
         return release
 

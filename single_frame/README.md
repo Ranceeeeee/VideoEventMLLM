@@ -1,26 +1,22 @@
 # Train the image merger before video alignment
 
-This stage initializes a fresh fusion MLP and learns to reconstruct normal-light RGB
-tokens from an altered RGB image and its paired event representation. Qwen2.5-VL
-and DINOv2 stay frozen. The output is an ordinary PyTorch state dictionary that
-video Stage 1 can load. No language adapter or previous EventMLLM checkpoint is
-required for this step.
+[Assets](../docs/ASSETS.md) · [Video training](../video_event/TRAINING.md) · [DSEC inference](../docs/INFERENCE.md)
 
 ## Choose the starting point
 
-- To reproduce the published **video** initialization, supply the two original
-  EventMLLM indicator checkpoints described in [external](../external/README.md)
-  and run the [video pipeline](../video_event/TRAINING.md) with its defaults.
-- To start earlier, follow this page. Training new image mergers creates a new
-  experiment. Pass them to the video code with `--single-frame-root` and keep the
-  published initializers separate.
+- **Paper video initialization.** Install the [original EventMLLM image
+  mergers](../external/README.md) and go straight to the [video pipeline](../video_event/TRAINING.md#run-the-pipeline).
+- **New image initialization.** Follow this page to train a fresh fusion
+  MLP. The student uses a brightness-adjusted image and its paired event
+  representation to reconstruct normal-light RGB tokens. Qwen2.5-VL and
+  DINOv2 stay frozen. No previous merger or language adapter is needed.
 
 ## Inputs and checks
 
-Run all commands from the repository root in the [project environment](../README.md).
-Use the [EventMLLM dataset download instructions](https://github.com/CheungBH/EventMLLM#preparation).
-Point `--data` at the extracted directory with this layout. An installation that
-supplies these same files under a different path can use that path directly.
+Run from the repository root in the [project environment](../README.md).
+Provide the [external models](../docs/ASSETS.md#provide-the-external-models)
+and extract the [EventMLLM dataset](https://github.com/CheungBH/EventMLLM#preparation).
+Point `--data` to the directory containing both splits.
 
 ```text
 datasets/EventMLLM/
@@ -28,90 +24,90 @@ datasets/EventMLLM/
   val/RGB/         val/event/
 ```
 
-The image-only step reads 2,241 training pairs and 237 validation pairs.
-The instruction-tuning subset lacks some of these images. No QA files are read.
-Each split is sorted by shared filename. Its SHA-256 covers UTF-8 rows of
-`filename<TAB>rgb_sha256<TAB>event_sha256<LF>`. File hashes use raw bytes.
-Both the check and training commands compare these fingerprints to the audited
-copy. A mismatch stops the run.
-
-Provide a trusted DINOv2 ViT-B/14 source tree and weights plus the selected
-Qwen2.5-VL-Instruct model and processor using the [external layout](../external/README.md).
-The following checks need no GPU. The external verifier's `ours` mode covers Qwen
-and DINOv2 without requiring a pre-existing merger.
+The trainer checks **2,241 train pairs and 237 validation pairs**.
+The instruction subset alone is incomplete. The following CPU checks
+cover the trainer, all images and both scales. For a single model, run
+only its corresponding external check.
 
 ```sh
 python -m unittest single_frame.test_train -v
 python -m single_frame.train --check-only --data datasets/EventMLLM
-python external/verify.py --scale 3B --mode ours
-python external/verify.py --scale 7B --mode ours
+python external/verify.py --mode ours --scale 3B
+python external/verify.py --mode ours --scale 7B
 ```
 
 ## Run and connect to video training
 
-Select one allocated GPU. Every command needs a new output directory. The short
-run checks the complete image inventory, uses two pairs from each split, runs one
-optimizer step and validates at the two endpoints and 1×. The last command loads
-its checkpoint and exercises the video Stage 1 smoke path on the video dataset.
+Choose one visible GPU with bfloat16 support and fresh output directories.
+The short image run verifies the whole inventory, uses two pairs per split,
+performs one update and validates at the grid endpoints and 1×.
+The second command requires [DSEC training data](../datasets/README.md).
 
 ```sh
-export CUDA_VISIBLE_DEVICES=0
 export HF_HUB_OFFLINE=1
-python -m single_frame.train --scale 3B --smoke --output runs/pretrain_check/3B
-python -m video_event.train_alignment --scale 3B --stage stage1 --seed 42 --smoke \
-  --single-frame-root runs/pretrain_check --output runs/stage1_check
+python -m single_frame.train --scale 3B --seed 42 --smoke --output runs/pretrain_check/3B &&
+python -m video_event.train_alignment --scale 3B --stage stage1 --seed 42 \
+  --single-frame-root runs/pretrain_check --smoke --output runs/stage1_check
 ```
 
-For full training, run the two scales in order and pass their common parent to
-the video pipeline. These commands use seed 42 as an explicit choice for the new
-image runs. The video seed is independent. The video pipeline also requires the
-remaining [video data](../datasets/README.md).
+For full training run the following two commands. The image trainer
+defaults to `datasets/EventMLLM`. The video pipeline needs the
+[full training inputs](../docs/ASSETS.md#restore-the-full-workspace).
 
 ```sh
-python -m single_frame.train --scale 3B --seed 42 --output runs/pretrain/3B
+python -m single_frame.train --scale 3B --seed 42 --output runs/pretrain/3B &&
 python -m single_frame.train --scale 7B --seed 42 --output runs/pretrain/7B
+```
+
+Pass the **parent of the scale directories** as the warm start.
+
+```sh
 python -m video_event.pipeline --seed 42 --single-frame-root runs/pretrain --output runs/video
 ```
 
-Each scale writes `run.json`, `init.pt`, `history.json`, `best.pt` and `complete.json`.
-The history includes the initial diagnostic and per-epoch validation scores.
-The completion record stores the selected epoch, actual validation grid, seed,
-step count, image fingerprints and weight hashes. Video training verifies the
-matching scale and checksum and rejects smoke initializations for full runs.
+Keep `best.pt` and `complete.json` together for each scale. Stage 1 checks
+the scale, training budget, validation grid, image fingerprints, selected
+epoch and checkpoint digest. Full runs reject smoke weights. The trainer
+also writes `run.json`, `init.pt` and `history.json`. When present, the
+initial weights and validation history are cross-checked at handoff.
+See [video training](../video_event/TRAINING.md#inspect-individual-stages)
+to continue one scale independently.
 
 ## Recipe and provenance
 
-The implementation shares the [video merger](../video_event/fusion.py). It follows
-the public [EventMLLM trainer](https://github.com/CheungBH/EventMLLM/blob/1b5d7c78c261ad223b23f98023f6c54282b516bd/illumination_indicator/train_indicator.py)
-and [image processing](https://github.com/CheungBH/EventMLLM/blob/1b5d7c78c261ad223b23f98023f6c54282b516bd/illumination_indicator/dataset.py)
-with the hyperparameters found in the archived indicator runs. The upstream
-[code license](https://github.com/CheungBH/EventMLLM/blob/1b5d7c78c261ad223b23f98023f6c54282b516bd/LICENSE)
-is MIT, copyright 2026 Baoheng Zhang. Use the original providers' terms for
-datasets and pretrained models.
-
-| Setting | Image pretraining |
+| Setting | Value |
 | --- | --- |
-| Inputs | Apply OpenCV `convertScaleAbs` to RGB at source resolution, then resize each stream to 336 × 336 with bicubic interpolation and no padding. |
-| Training brightness | Sample a factor independently per image from the uniform distribution on [0.1, 10). The teacher and event inputs retain their original brightness. |
-| Features | Frozen bfloat16 Qwen produces 144 tokens per image. The DINOv2 branch averages consecutive groups of four normalized patch tokens to the same length. |
-| Objective | Float32 mean squared error across all tokens and channels against the original RGB features. |
-| Optimization | Adam at 0.0001, batch 32, four workers, 30 epochs. Keep the short final batch for 71 updates per epoch and 2,130 in total. |
-| Selection | Average validation batch losses equally within each ratio, then average ratios equally. Save the first strict minimum among trained epochs. |
+| Inputs | Sample RGB brightness uniformly from [0.1, 10) per image. Apply OpenCV `convertScaleAbs` before resizing both streams to 336 × 336 with bicubic interpolation. Keep the teacher and event inputs unchanged. |
+| Features | Qwen produces 144 tokens per image. Average each group of four DINOv2 patch tokens to the same length. |
+| Loss | Float32 token MSE against normal-light RGB features. |
+| Training | Adam at 1e-4, batch 32, four workers, 30 epochs × 71 updates = 2,130 updates. |
+| Selection | Average batches equally per ratio, then ratios equally. Keep the earliest minimum over epochs 1–30. Epoch 0 is diagnostic. |
 
-Both archived logs dated 2025-11-01 show 13 validation factors. The default
-`--grid logged13` uses 0.05, 0.1, 0.125, 0.2, 0.5, 0.8, 1, 1.25, 2, 5, 8, 10 and 15.
-The packaged brightness configuration lists 17 factors. Choose
-`--grid packaged17` to use [that alternative grid](../video_event/common.py)
-for validation. This changes checkpoint selection and leaves the continuous
-training distribution unchanged.
+The default `--grid logged13` matches the recorded validation factors.
+`--grid packaged17` uses the [17-factor grid](../video_event/common.py)
+for validation. It can change the selected epoch without changing the
+training distribution.
 
-The historical logs report the best 3B epoch as 28 and the best 7B epoch as 29.
-Neither record preserves the original training seed. The original random
-initializers and a historical per-image digest list were unavailable. The audits
-identify the available image copy, and the code uses the current project processor
-and local encoders. New runs can select different epochs and produce different
-weights. Byte-for-byte reconstruction of the original checkpoints is unsupported.
+<details>
+<summary>Image fingerprints, source and reproducibility limits</summary>
 
-For evaluation context, 77 left-camera validation pairs share nine source sequence
-names with the right-camera DSEC evaluation set. A sequence-name match alone
-does not establish that the images are identical.
+The [trainer](train.py) sorts pairs by exact filename and hashes the
+concatenated UTF-8 rows `filename<TAB>rgb_sha256<TAB>event_sha256<LF>`.
+Image hashes cover raw bytes. The fingerprints identify the available
+copy. Seventy-seven left-camera validation pairs share nine sequence names
+with right-camera DSEC evaluation clips. Names alone do not establish
+identical images.
+
+The original logs recorded best epochs 28 for 3B and 29 for 7B. The
+original seed and random initial weights were unavailable. Seed 42 is an
+explicit choice for new image runs. Results can differ from the released
+mergers.
+
+The implementation shares the [video merger](../video_event/fusion.py)
+and follows the EventMLLM [trainer](https://github.com/CheungBH/EventMLLM/blob/1b5d7c78c261ad223b23f98023f6c54282b516bd/illumination_indicator/train_indicator.py)
+and [preprocessing](https://github.com/CheungBH/EventMLLM/blob/1b5d7c78c261ad223b23f98023f6c54282b516bd/illumination_indicator/dataset.py).
+The [upstream code license](https://github.com/CheungBH/EventMLLM/blob/1b5d7c78c261ad223b23f98023f6c54282b516bd/LICENSE)
+is MIT, copyright 2026 Baoheng Zhang. Datasets and pretrained models
+remain subject to their providers' terms.
+
+</details>

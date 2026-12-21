@@ -53,6 +53,21 @@ class Inventory(unittest.TestCase):
         with self.assertRaises(ValueError):
             fetch.plan("other")
 
+    def test_stage_downloads(self):
+        full = fetch.plan("all")
+        alignment = fetch.plan("alignment")
+        self.assertEqual(alignment, {"dataset": fetch.plan("gate-paper")["dataset"]})
+        self.assertEqual(sum(k.endswith(".tar") for k in alignment["dataset"]["files"]), 16)
+        training = fetch.plan("training")
+        self.assertEqual(training["dataset"], full["dataset"])
+        self.assertEqual(set(training["model"]["files"]), {
+            "README.md", "manifest.json", "NOTICE.txt", "LICENSES/Apache-2.0.txt",
+            "LICENSES/Qwen-3B.txt", "tools/install_initializers.py",
+        })
+        evaluation = fetch.plan("dsec-all")
+        self.assertEqual(evaluation["model"], full["model"])
+        self.assertEqual(evaluation["dataset"], fetch.plan("dsec-native")["dataset"])
+
     def test_shared_gates_only(self):
         model = fetch.plan("all")["model"]
         names = {

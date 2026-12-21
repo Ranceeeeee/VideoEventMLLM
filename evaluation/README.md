@@ -132,3 +132,16 @@ MVBench covers 3,786 of the 4,000 official questions for which paired media
 were available. It reports the 445 questions with known instruction train
 or validation overlap and the remaining 3,341 separately. The overlap flag
 refers to the source video.
+
+## DSEC results
+
+Accuracy is in percent. Lower counting MAE is better. Values below follow the manuscript's counting protocol.
+
+| Backbone | Method | Counting ↑ | MAE ↓ | Scene ↑ | Spatial ↑ | Temporal ↑ |
+|---|---|---:|---:|---:|---:|---:|
+| 3B | RGB only | 60.53 | 1.7339 | 52.73 | 34.47 | 24.97 |
+| 3B | **V-EventMLLM** | **65.04** | **1.3147** | **66.25** | **41.49** | **35.60** |
+| 7B | RGB only | 60.67 | 1.4450 | 67.18 | 50.67 | 40.45 |
+| 7B | **V-EventMLLM** | **65.13** | **1.3145** | **76.47** | **52.63** | **47.88** |
+
+Each choice task uses 969 clip–brightness pairs. Counting uses the model-informed Gamma development subset with 2,108 enabled category decisions across 50 clips. Count targets for 14 of the 57 clips differ from the original annotation before masking. MAE covers 2,108 valid decisions for each RGB baseline, 2,078 for our 3B model and 2,089 for our 7B model. The scorer also returns the original 57-clip and v0 results.

@@ -1,265 +1,217 @@
 # Video training
 
-[Assets](../docs/ASSETS.md) · [Single-frame training](../single_frame/README.md) · [DSEC inference](../docs/INFERENCE.md) · [Transfer](TRANSFER.md) · [Scoring](../evaluation/README.md)
+[Assets](../docs/ASSETS.md) · [Image training](../single_frame/README.md) · [DSEC inference](../docs/INFERENCE.md) · [STAR and MVBench](TRANSFER.md) · [Scoring](../evaluation/README.md)
 
-Start with the [asset guide](../docs/ASSETS.md). The full pipeline uses
-both Qwen2.5-VL scales, DINOv2, the paired DSEC training and evaluation
-media, image instructions and STAR instructions with their paired media.
-MVBench is only used for transfer evaluation.
-
-Run commands from the repository root. Select one allocated CUDA device
-with bfloat16 support. Keep any device assignment set by your scheduler.
-Use a fresh directory for every run and a filesystem that supports hard links.
-
-```sh
-# export CUDA_VISIBLE_DEVICES=0  # Only if GPU 0 is assigned to you.
-export HF_HUB_OFFLINE=1
-```
+Run from the repository root on **one visible GPU** with bfloat16 support.
+Use a fresh output directory on a filesystem that supports hard links.
+Prepare the [training assets](../docs/ASSETS.md#restore-the-full-workspace)
+first. Both scales need Qwen2.5-VL, DINOv2, DSEC training and evaluation
+clips, image instructions and paired STAR instruction videos. MVBench is
+optional for training.
 
 ### Choose a starting point
 
-| Goal | Entry point |
+| Starting point | What to do |
 | --- | --- |
-| Reproduce the video training recipe | [Run the pipeline](#run-the-pipeline) with the original image mergers |
-| Start with image pairs | [Train new image mergers](#start-with-newly-trained-single-frame-mergers), then supply their common parent directory |
-| Test one scale or one stage | [Inspect individual stages](#inspect-individual-stages) |
-| Evaluate downloaded checkpoints | [Run inference](../docs/INFERENCE.md) directly |
-
-The examples use `datasets/` and `external/`. For different locations,
-pass `--data` and `--external` to the video runner. The image trainer's
-`--data` points one level deeper, at the paired EventMLLM image directory.
+| Original EventMLLM image mergers | Install `external/eventmllm/{3B,7B}/best.pt` and [run the pipeline](#run-the-pipeline). |
+| Fresh image pairs | [Train the image mergers](#start-with-newly-trained-single-frame-mergers) and pass their parent directory. |
+| One scale or one component | [Run individual stages](#inspect-individual-stages). |
+| Completed model | Go straight to [DSEC inference](../docs/INFERENCE.md). |
 
 ## Run the pipeline
 
-The [runner](pipeline.py) starts each stage in its own process. It trains
-3B first, evaluates it on DSEC, then trains and evaluates 7B with the same
-exposure gate. This path trains all video components and passes the newly
-generated weights to the next stage. A short check with real inputs
-exercises all ten stages. It omits full DSEC scoring.
+The [runner](pipeline.py) processes **3B, then 7B**. It verifies each
+checkpoint before passing it to the next stage. The default route checks
+the original image mergers against [their SHA-256 hashes](../external/sha256.json).
+It trains all video components locally.
 
 ```sh
+# Keep the GPU assignment from your scheduler, or expose one allocated GPU.
+export HF_HUB_OFFLINE=1
 python -m video_event.pipeline --seed 42 --smoke --output runs/check42
 ```
 
-After checking `runs/check42/complete.json`, start a separate full run.
+After `runs/check42/complete.json` reports ten stages, launch a full run.
 
 ```sh
 python -m video_event.pipeline --seed 42 --output runs/full42
 ```
 
-The default starting points are the original EventMLLM mergers installed at
-`external/eventmllm/{3B,7B}/best.pt`. Stage 1 checks each file against the
-[reference hashes](../external/sha256.json). The paper video checkpoints
-from `artifacts/model/` are useful for isolating stages below. The pipeline
-can train without those video checkpoint files.
-
-The table follows the actual process order. All paths in the right column
-are relative to the pipeline output, such as `runs/full42/`.
-
-| Step | Inputs | Artifact consumed downstream |
+| Stage | Input | Pipeline output under `runs/full42/` |
 | --- | --- | --- |
-| 1 · 3B Stage 1 | 3B image merger | `weights/3B/stage1.pt` |
-| 2 · 3B Strong | 3B Stage 1 | `weights/3B/kl_strong.pt` |
-| 3 · 3B Medium | The same 3B Stage 1 | `weights/3B/kl_medium.pt` |
-| 4 · Shared gate | 3B Stage 1 and 3B Medium | `weights/shared/exposure_gate.pt` |
-| 5 · 3B mixed LoRA | 3B Strong and the shared gate | `weights/3B/lora/` and `weights/3B/export.json` |
-| 6 · 3B DSEC | Complete 3B export | `3B/dsec/predictions.jsonl` |
-| 7 · 7B Stage 1 | 7B image merger | `weights/7B/stage1.pt` |
-| 8 · 7B Strong | 7B Stage 1 | `weights/7B/kl_strong.pt` |
-| 9 · 7B mixed LoRA | 7B Strong and the gate from step 4 | `weights/7B/lora/` and `weights/7B/export.json` |
-| 10 · 7B DSEC | Complete 7B export | `7B/dsec/predictions.jsonl` |
+| Stage 1 | Matching image merger | `weights/<scale>/stage1.pt` |
+| Stage 2 | Stage 1 for each independent branch | `weights/<scale>/kl_strong.pt` and 3B only `weights/3B/kl_medium.pt` |
+| Shared gate | 3B Stage 1 and 3B Medium | `weights/shared/exposure_gate.pt` |
+| Mixed LoRA | Matching Strong and shared gate | `weights/<scale>/lora/` and `weights/<scale>/export.json` |
+| DSEC | Strong, gate and LoRA | `<scale>/dsec/predictions.jsonl` and full-run `scores.json` |
+
+The runner fits the gate once during the 3B pass. It finishes 3B inference
+before starting 7B Stage 1. Smoke runs use short training schedules and
+produce 12 DSEC answers per scale. Full runs produce 3,876 per scale and
+score them on CPU. Override the default roots with `--data datasets` and
+`--external external`.
 
 ### Start with newly trained single-frame mergers
 
-Follow [single-frame training](../single_frame/README.md) to create new
-image mergers. The following short runs test both handoffs.
+Follow the [image input checks](../single_frame/README.md#inputs-and-checks)
+first. This alternative does not require the original EventMLLM checkpoints.
+The image seed is independent of the video seed. Retraining the image
+mergers creates a new experiment.
 
 ```sh
-python -m single_frame.train --scale 3B --data datasets/EventMLLM --seed 42 --smoke --output runs/image_check/3B
-python -m single_frame.train --scale 7B --data datasets/EventMLLM --seed 42 --smoke --output runs/image_check/7B
-python -m video_event.pipeline --single-frame-root runs/image_check --seed 42 --smoke --output runs/video_check
-```
-
-Keep each scale's `best.pt` and `complete.json` together. The runner checks
-both scales before launching Stage 1. Stage 1 then verifies its own scale,
-step count, seed metadata and checkpoint SHA-256. The image seed is recorded
-independently of the video seed. Full video training requires a complete
-2,130-step image run per scale. A one-step checkpoint is restricted to smoke
-tests. Refitting the image model creates a new experiment because the
-historical single-frame seed is unknown.
-
-For a full experiment, train both image models at full budget and use the
-following sequence. The three outputs are independent of the short runs.
-
-```sh
-python -m single_frame.train --scale 3B --data datasets/EventMLLM --seed 42 --output runs/pretrain/3B
-python -m single_frame.train --scale 7B --data datasets/EventMLLM --seed 42 --output runs/pretrain/7B
+python -m single_frame.train --scale 3B --seed 42 --data datasets/EventMLLM --output runs/pretrain/3B &&
+python -m single_frame.train --scale 7B --seed 42 --data datasets/EventMLLM --output runs/pretrain/7B &&
 python -m video_event.pipeline --single-frame-root runs/pretrain --seed 42 --output runs/video
 ```
 
+Keep `best.pt` and `complete.json` together under each scale. The pipeline
+checks both before training. For a short test add `--smoke` to all three
+commands and use separate paths. Full video runs require 2,130 image
+updates per scale.
+
+### Reuse a released gate
+
+On the download host, unset `HF_HUB_OFFLINE` before fetching the gates.
+Supply the matching gate file to **skip 3B Medium and gate fitting**.
+The other eight stages still run. The pipeline checks the gate against
+the selected release and records its source in `weights/shared/gate_source.json`.
+
+```sh
+python fetch.py --scope shared-gates --download
+python -m video_event.pipeline --seed 42 \
+  --pretrained-gate artifacts/model/paper/shared/exposure_gate.pt \
+  --output runs/reuse42
+```
+
+For seed 43 use `--seed 43` with `artifacts/model/seed43/shared/exposure_gate.pt`
+and a fresh output path. Both options also work with `--smoke` or
+`--single-frame-root`. Omit `--pretrained-gate` to fit a gate from the new heads.
+
 ## Inspect individual stages
 
-These examples exercise each step in isolation. The Stage 2, gate and LoRA
-commands use **downloaded reference inputs** from `artifacts/model/paper/`.
-Use the runner above to connect newly trained outputs throughout.
-The runner always trains both scales. The individual commands below
-accept `--scale` to run just the stage you need.
+The following **smoke** examples test individual components. Stage 2 and
+the gate consume the local Stage 1 output. The isolated LoRA example uses
+a released Strong head and gate from `--scope all`. Use the pipeline to connect a new training
+run through LoRA, export and evaluation.
 
 ### Stage 1 · Frame reconstruction
 
 ```sh
-python -m video_event.train_alignment --scale 3B --stage stage1 --seed 42 --smoke --output runs/stage1
+python -m video_event.train_alignment --scale 3B --stage stage1 --seed 42 \
+  --smoke --output runs/parts/stage1
 ```
 
-To test a fresh image merger, add `--single-frame-root runs/image_check`.
-The 900 training clips and 108 validation clips each contain 12 paired
-frames. Normal-light RGB supplies teacher features. Brightness changes
-affect only the student RGB. The frozen encoders produce 144 tokens per
-frame at width 2,048 for 3B or 3,584 for 7B. The merger minimizes patch
-mean squared error (MSE).
-
-Full training uses Adam at 1e-4 with six clips per update for six epochs of
-150 updates each. Validation records frame MSE plus 0.25 times the mean
-temporal difference MSE over lags 1, 2 and 4. The diagnostic `best.json`
-tracks that score. **Stage 2 uses epoch 6.** A smoke run performs one update
-on two clips and validates on one clip.
+For a new image merger add `--single-frame-root runs/pretrain`.
+Stage 1 trains on 900 clips and validates on 108, each with 12 paired
+frames. It minimizes patch MSE against the normal-light RGB teacher.
+Only the student RGB brightness varies. Each frame yields 144 tokens of
+width 2,048 for 3B or 3,584 for 7B.
 
 ### Stage 2 · Temporal relation alignment
 
 ```sh
-python -m video_event.train_alignment --scale 3B --stage strong --seed 42 --initial artifacts/model/paper/3B/stage1.pt --smoke --output runs/strong
-python -m video_event.train_alignment --scale 3B --stage medium --seed 42 --initial artifacts/model/paper/3B/stage1.pt --smoke --output runs/medium
+python -m video_event.train_alignment --scale 3B --stage strong --seed 42 \
+  --initial runs/parts/stage1/epoch01.pt --smoke --output runs/parts/strong
+python -m video_event.train_alignment --scale 3B --stage medium --seed 42 \
+  --initial runs/parts/stage1/epoch01.pt --smoke --output runs/parts/medium
 ```
 
-Both 3B branches start independently from the same Stage 1 head. The 7B
-branch uses its own Stage 1 head and trains Strong only. To test a local
-Stage 1 output, point `--initial` at its `epoch01.pt` for smoke or
-`epoch06.pt` for full training and keep the matching `complete.json` beside it.
+For **7B only**, change the scale and output paths for Stage 1 and Strong,
+point `--initial` to that 7B Stage 1 file and skip Medium and gate fitting.
+For full alignment, remove `--smoke`, choose new directories and pass
+**`epoch06.pt`** from Stage 1 to each branch. Preserve the corresponding
+`complete.json`. A matching released `<scale>/stage1.pt` is also valid.
 
-The [alignment loss](train_alignment.py) adds a teacher-to-student KL term
-to patch MSE. Each row is a distribution over cosine similarities to the
-other frames, excluding the frame itself. The temperature is 0.005. The
-fixed KL coefficients are 0.42686905723726426 for 3B Strong,
-0.12806071717117928 for 3B Medium and 0.4268691 for 7B Strong. Each
-branch follows the Stage 1 update budget. Both stages reload every saved
-epoch and check that the merger reproduces its output.
+<details>
+<summary>Alignment schedule and loss</summary>
 
-To check **only the 7B alignment path**, run the following pair. The second
-command consumes the first command's new output. There is no 7B Medium
-branch. For full training, change the output paths, remove both smoke flags
-and use the new Stage 1 `epoch06.pt`.
+Both [alignment stages](train_alignment.py) use Adam at 1e-4 with six
+clips per update, six epochs and 900 updates. Smoke mode uses two clips in
+one update. Each saved epoch is reloaded and checked. Stage 1's `best.json`
+tracks frame MSE plus 0.25 times mean temporal difference MSE at lags
+1, 2 and 4. The final epoch feeds Stage 2 regardless of this diagnostic.
 
-```sh
-python -m video_event.train_alignment --scale 7B --stage stage1 --seed 42 --smoke --output runs/align7b/stage1
-python -m video_event.train_alignment --scale 7B --stage strong --seed 42 --initial runs/align7b/stage1/epoch01.pt --smoke --output runs/align7b/strong
-```
+Stage 2 adds teacher-to-student KL over frame similarities, masking the
+diagonal. Temperature is 0.005. The fixed coefficients are
+0.42686905723726426 for 3B Strong, 0.12806071717117928 for 3B Medium and
+0.4268691 for 7B Strong.
+
+</details>
 
 ### Gate · Shared exposure control
 
 ```sh
-python -m video_event.train_gate --scale 3B --seed 20261008 --stage1 artifacts/model/paper/3B/stage1.pt --medium artifacts/model/paper/3B/kl_medium.pt --smoke --output runs/gate
+python -m video_event.train_gate --scale 3B --seed 20261008 \
+  --stage1 runs/parts/stage1/epoch01.pt --medium runs/parts/medium/epoch01.pt \
+  --smoke --output runs/parts/gate
 ```
 
-The [gate](train_gate.py) trains on the mean reconstruction error of the
-frozen **3B Stage 1 and 3B Medium** heads. It receives a pooled 768-dimensional
-DINO feature and five RGB statistics. Two frames per clip from 450 training
-and 108 validation clips yield 6,300 and 3,672 observations, respectively.
-The code checks the scalar quadratic objective against direct token
-reconstruction at five gate values.
+The [gate](train_gate.py) requires the exact 3B Stage 1 parent of Medium.
+For a CPU check, replace `--output runs/parts/gate` with `--check-only`.
+For a full fit, supply both `epoch06.pt` files and omit `--smoke`.
+Both scales use `normal_balanced/best.pt`.
 
-The uniform and normal-balanced arms use matching batches for 60 epochs
-of 13 updates. The balanced arm weights normal, near-normal and extreme
-exposures by 0.4, 0.2 and 0.4. The runner shares its best validation
-checkpoint, `normal_balanced/best.pt`, across both scales. Smoke mode
-uses one training and one validation clip and 13 updates per arm.
+<details>
+<summary>Gate objective and schedule</summary>
 
-For a local 3B handoff, train Medium using the local Stage 1 checkpoint
-as `--initial`. Then give the gate the **same** Stage 1 file and the
-resulting Medium file. Each stage directory must retain its completion
-record. With `runs/stage1` from the earlier smoke command, use the following.
+The gate uses pooled DINO features and five RGB statistics to minimize
+mean reconstruction error across the two frozen heads. Two frames per
+clip yield 6,300 training and 3,672 validation observations. The uniform
+and normal-balanced objectives use matching batches for 60 epochs of
+13 updates, or one epoch in smoke mode. Normal, near-normal and extreme
+exposures receive weights of 0.4, 0.2 and 0.4 in the balanced objective.
 
-```sh
-python -m video_event.train_alignment --scale 3B --stage medium --seed 42 --initial runs/stage1/epoch01.pt --smoke --output runs/medium_local
-python -m video_event.train_gate --scale 3B --seed 20261008 --stage1 runs/stage1/epoch01.pt --medium runs/medium_local/epoch01.pt --smoke --output runs/gate_local
-```
+</details>
 
 ### LoRA · Mixed image and video instructions
 
 ```sh
-python -m video_event.train_lora --scale 3B --seed 42 --weights artifacts/model/paper --smoke --output runs/lora
-python -m video_event.train_lora --scale 7B --seed 42 --weights artifacts/model/paper --smoke --output runs/lora_7b
+python -m video_event.train_lora --scale 3B --seed 42 --weights artifacts/model/paper \
+  --smoke --output runs/parts/lora_3b
+python -m video_event.train_lora --scale 7B --seed 42 --weights artifacts/model/paper \
+  --smoke --output runs/parts/lora_7b
 ```
 
-Choose either command independently. For 7B the loader takes
-`7B/kl_strong.pt` and `shared/exposure_gate.pt` from the same reference
-root. An isolated invocation writes `lora/adapter_model.safetensors`,
-`lora/adapter_config.json` and a completion record under its output
-directory. Inference requires a complete bundle. The pipeline assembles
-the visual weights, adapter and checked export record automatically.
+Choose either scale. `--weights` accepts a matching release root or the
+pipeline's `weights/` with `<scale>/inputs.json`. The [trainer](train_lora.py)
+freezes Strong and the gate, then writes the language adapter under `lora/`.
+A standalone adapter requires the corresponding visual weights for inference.
 
-Each scale uses its **Strong** merger and the shared gate. All visual
-modules stay frozen. The [trainer](train_lora.py) adapts the language model
-with rank 128, alpha 64, dropout 0.05 and learning rate 2e-7. Each update
-accumulates three image questions and one STAR question. The fixed schedule
-consumes 4,500 image and 1,500 video examples over 1,500 updates. Both
-validation pools run every 500 steps. The final adapter is exported and
-compared tensor by tensor with the trained adapter. Smoke mode runs two
-updates and skips validation.
+<details>
+<summary>LoRA schedule and inputs</summary>
 
-Image questions use native image prompts. STAR windows are sampled at
-6 Hz, capped at 12 frames and trimmed to an even common RGB/event prefix.
-The actual RGB time span determines the frame rate. Each frame is duplicated
-at the processor interface so the trainer can insert 144 fused tokens per
-original frame. The trainer checks the answer masks and measures gradient
-contributions from both types of example. LoRA training uses the slow image
-processor. Alignment and inference use the fast processor.
+Each of 1,500 updates accumulates three image questions and one STAR
+question, for 4,500 image and 1,500 video examples. The adapter uses
+rank 128, alpha 64, dropout 0.05 and AdamW at 2e-7 with a cosine schedule
+and 3% warmup. Validation runs every 500 updates. Smoke mode runs two
+updates without validation.
+
+The slow processor handles image prompts and STAR windows sampled at
+6 Hz with at most 12 paired frames. The actual RGB time span determines
+the frame rate. The trainer checks both image and video gradients and
+compares the saved adapter tensors with the trained ones.
+
+</details>
 
 ## Seeds, outputs and evaluation
 
-| Video run | Alignment and LoRA | Gate | Mixed schedule | Inference | Reference input root |
+| Pipeline seed | Alignment and LoRA | Gate | Mixed schedule | Inference | Released weights |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Original | 42 | 20261008 | 20261013 | 0 | `artifacts/model/paper` |
-| Second training run | 43 | 43 | 43 | 0 | `artifacts/model/seed43` |
+| 42 | 42 | 20261008 | 20261013 | 0 | `artifacts/model/paper` |
+| 43 | 43 | 43 | 43 | 0 | `artifacts/model/seed43` |
 
-Use `--seed 43` on the runner to switch all training seeds together.
-Both schedules use the same underlying image and STAR pools. When testing
-individual stages, keep the input run and all seeds in the same table row.
-The LoRA training seed selects the schedule automatically.
-
-```sh
-python -m video_event.pipeline --seed 43 --smoke --output runs/check43
-```
-
-Each successful stage writes `complete.json`. The runner records
-`history.json` and exports hard links under `weights/`. Keep the run
-immutable. Full runs produce `3B/dsec/scores.json` and
-`7B/dsec/scores.json`. Smoke exports only support smoke inference.
-To reuse a completed pipeline's weights in a separate DSEC run, use a new
-output directory and the exported `weights/` directory.
-
-```sh
-python -m video_event.infer --arm ours --scale 3B --weights runs/full42/weights --output runs/recheck_3b
-python -m evaluation dsec --predictions runs/recheck_3b/predictions.jsonl --output runs/recheck_3b/scores.json
-```
-
-See [DSEC inference](../docs/INFERENCE.md) for deployment and ablations,
-[transfer inference](TRANSFER.md) for STAR and MVBench, and
-[scoring](../evaluation/README.md) for the counting denominators.
+The pipeline sets all downstream seeds. Individual stages require
+matching seeds and inputs from one row. A successful full run writes
+`complete.json` and both per-scale DSEC score files. Use its `weights/`
+for [DSEC inference](../docs/INFERENCE.md#4-deploy-a-trained-export-on-another-machine)
+or [transfer](TRANSFER.md). Smoke exports support smoke inference only.
 
 ## If a stage stops
 
-1. Preserve the output directory and error log. Check `history.json`
-   for finished stages and the affected stage's `run.json` for arguments.
-   The history first appears after a successful stage. A full run is
-   complete only when the top-level `complete.json` exists and both
-   per-scale score files are present.
-2. Correct the input mismatch, missing media or environment error.
-   The runner has no optimizer or pipeline resume option. Keep partial
-   checkpoints separate. Use a new output directory for another run.
-3. For an isolated retry, a completed Stage 1 can seed a new temporal
-   branch. The gate also accepts completed, matching Stage 1 and Medium
-   outputs. Preserve their `complete.json` files and avoid editing the
-   hard-linked weights.
-4. If only scoring failed, follow the [inference recovery steps](../docs/INFERENCE.md#inspect-outputs-and-recover-from-failures)
-   for that completed prediction file. A manual rescore does not advance
-   a stopped pipeline to the next scale.
+Preserve the failed directory and inspect the stage's `run.json` and the
+pipeline's `history.json`, which lists completed stages. The runner has
+no resume mode. Fix the input or environment issue and use a new output
+directory. Keep hard-linked exports unchanged. A completed alignment
+stage can supply a standalone retry. If only scoring failed,
+[rescore the complete predictions](../docs/INFERENCE.md#inspect-outputs-and-recover-from-failures).
+A manual rescore does not advance the pipeline.
